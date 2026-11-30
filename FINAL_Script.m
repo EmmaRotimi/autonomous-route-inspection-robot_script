@@ -20,7 +20,7 @@ N  = T / dt;
 %   'B2' = Balanced symmetric layout, RANDOMISED
 %   'C'  = Walled multi-room office - Conference Room, Manager's Office,
 %          Break Room
-%   'D'  = ICB Lab - real measured room (8.8m x 10.4m), 6 lab desks in
+%   'D'  = ICE Lab - real measured room (8.8m x 10.4m), 6 lab desks in
 %          a 3x2 grid, structural pillar, stool clusters, wastebins
 %   'E'  = EEE Lab 1 - real measured room (10.8m x 9.2m), mixed desk
 %          types, L-shaped structural pillar, two usable entrances
@@ -50,7 +50,7 @@ if interactive_mode
     fp_options = {'A  -  Scattered open-plan office', ...
                   'B2 -  Balanced symmetric layout (randomised)', ...
                   'C  -  Walled multi-room office', ...
-                  'D  -  ICB Lab (measured)', ...
+                  'D  -  ICE Lab (measured)', ...
                   'E  -  EEE Lab 1 (measured)'};
     fp_codes = {'A', 'B2', 'C', 'D', 'E'};
     [sel, ok] = listdlg('ListString', fp_options, ...
@@ -539,12 +539,12 @@ elseif strcmpi(floor_plan, 'C')
 
 elseif strcmpi(floor_plan, 'D')
     % =====================================================
-    % FLOOR PLAN D - ICB Lab (real measured room)
+    % FLOOR PLAN D - ICE Lab (real measured room)
     % Measured on-site: 22 x 26 tiles at 40cm/tile = 8.8m x
     % 10.4m.
     
     % =====================================================
-    floor_plan_name = 'ICB Lab (measured)';
+    floor_plan_name = 'ICE Lab (measured)';
 
     room_W = 8.8;
     room_H = 10.4;
@@ -753,10 +753,7 @@ elseif strcmpi(floor_plan, 'E')
     1.5, 2.8;    % dip below both desks before heading east - breaks the
                  % goal-perpendicular-to-escape-direction deadlock found
                  % at desk B (same failure class as the doorway bug)
-    1.9, 7.9;    % wp4 REPOSITIONED: just north of O1 (T2 desk,
-                 % x:0.8-3.0  y:6.4-7.4) - was 3.8, 2.0. Testing
-                 % whether the controller can reach it straight
-                 % from wp3, no helper waypoint added in between.
+    3.8, 2.0;    %
     7.6, 4.0;    % past the pillar
     6.4, 6.9;    % past the central T3 desk
     9.0, 2.0;    % goal, near the second entrance
@@ -1146,6 +1143,12 @@ end
 
 num_obs = num_rect + num_circ + num_people;
 
+% --- Auto-save filenames, used by the saveas/report-export lines added
+% below (Figure 1, Figure 2, the full report, and the optional mid-run
+% capture all share this tag) ---
+run_tag = sprintf('%s_S%d_%dppl', upper(floor_plan), scenario, num_people);
+
+
 % ---------------------------------------------------------
 % INITIAL STATE - robot enters through the doorway
 % ---------------------------------------------------------
@@ -1475,6 +1478,14 @@ stall_first_x      = 0;      % ...and where it was standing right then
 stall_first_y      = 0;
 stall_is_dynamic   = false;  % latches true the moment that same object
                               % is caught having moved during this episode
+
+% --- OPTIONAL: auto-capture one mid-run screenshot (trail + status panel
+% + detection rings all visible together), taken the first time the robot
+% crosses the halfway waypoint. Commented out by default -- uncomment
+% these two lines plus the matching block inside the loop below (search
+% for "MID-RUN CAPTURE") to turn it back on.
+% midrun_captured  = false;
+% midrun_filename  = sprintf('MidRun_%s.png', run_tag);
 
 for i = 1:N
 
@@ -2007,6 +2018,17 @@ for i = 1:N
         drawnow;
     end
 
+    % --- MID-RUN CAPTURE (commented out -- see note before "for i = 1:N"
+    % above to enable). Saves the first frame at/after the halfway
+    % waypoint, once, so you get a genuine mid-motion shot without having
+    % to time a manual screenshot against a fast, un-paused animation.
+    % if ~midrun_captured && current_wp >= ceil(num_waypoints/2)
+    %     drawnow;
+    %     saveas(fig1, midrun_filename);
+    %     fprintf('Saved mid-run screenshot to %s (at WP%d, t=%.2fs)\n', midrun_filename, current_wp, i*dt);
+    %     midrun_captured = true;
+    % end
+
 end
 
 % ---------------------------------------------------------
@@ -2027,6 +2049,9 @@ elseif route_blocked
 end
 
 drawnow;
+
+% --- Auto-save Figure 1 (path plot) ---
+saveas(fig1, sprintf('%s_Figure1_Path.png', run_tag));
 
 % ---------------------------------------------------------
 % FIGURE 2: POST-SIMULATION ANALYSIS (static, 2 subplots)
@@ -2113,6 +2138,9 @@ for pk = 1:num_people
 end
 leg_labels{end} = 'Detection Threshold';
 legend(leg_labels, 'Location', 'eastoutside', 'FontSize', 7);
+
+% --- Auto-save Figure 2 (mode-over-time + sensor distance) ---
+saveas(fig2, sprintf('%s_Figure2_Analysis.png', run_tag));
 
 % ---------------------------------------------------------
 % INSPECTION REPORT - Command Window
@@ -2250,3 +2278,160 @@ end
 
 fprintf('====================================================\n\n');
 
+
+% ---------------------------------------------------------
+% AUTO-SAVE THE REPORT AS .TXT AND .PNG (no manual copy-paste
+% from the command window needed). Re-builds the exact same
+% lines just printed above into report_lines, then writes a
+% plain text file and a simple monospace report image.
+% ---------------------------------------------------------
+report_lines = {};
+report_lines{end+1} = '====================================================';
+report_lines{end+1} = ' ROUTE INSPECTION REPORT';
+report_lines{end+1} = sprintf(' Floor Plan %s (%s) - Scenario %d', upper(floor_plan), floor_plan_name, scenario);
+report_lines{end+1} = '====================================================';
+report_lines{end+1} = ' NAVIGATION SUMMARY';
+report_lines{end+1} = '====================================================';
+report_lines{end+1} = sprintf('  Goal Reached          : %s', mat2str(reached_goal));
+report_lines{end+1} = sprintf('  Waypoints Visited     : %d / %d', min(current_wp, num_waypoints), num_waypoints);
+report_lines{end+1} = sprintf('  Total Time            : %.2f s', steps_taken * dt);
+report_lines{end+1} = sprintf('  Path Length           : %.3f m', path_length);
+report_lines{end+1} = sprintf('  Straight-Line Dist    : %.3f m', straight_dist);
+report_lines{end+1} = sprintf('  Path Efficiency       : %.1f%%', efficiency);
+report_lines{end+1} = sprintf('  Avoidance Time        : %.1f%% of journey', avoidance_pct);
+report_lines{end+1} = sprintf('  Min Obstacle Clearance: %.3f m', min_clearance);
+report_lines{end+1} = '';
+
+if num_people > 0
+    report_lines{end+1} = '====================================================';
+    report_lines{end+1} = ' DYNAMIC OBSTACLES (SCENARIO 2)';
+    report_lines{end+1} = '====================================================';
+    for pk = 1:num_people
+        report_lines{end+1} = sprintf('  Person P%d : %s (speed %.2f m/s)', pk, pattern_names{people(pk).pattern}, people(pk).speed);
+    end
+    report_lines{end+1} = '';
+end
+
+report_lines{end+1} = '====================================================';
+report_lines{end+1} = ' WAYPOINT LOG';
+report_lines{end+1} = '====================================================';
+for w = 1:num_waypoints
+    if wp_reached_times(w) > 0
+        if w == num_waypoints
+            report_lines{end+1} = sprintf('  GOAL   [%.1f, %.1f]  : reached at t = %.2f s', waypoints(w,1), waypoints(w,2), wp_reached_times(w));
+        else
+            report_lines{end+1} = sprintf('  WP%-2d   [%.1f, %.1f]  : reached at t = %.2f s', w, waypoints(w,1), waypoints(w,2), wp_reached_times(w));
+        end
+    else
+        report_lines{end+1} = sprintf('  WP%-2d   [%.1f, %.1f]  : NOT REACHED', w, waypoints(w,1), waypoints(w,2));
+    end
+end
+report_lines{end+1} = '';
+
+report_lines{end+1} = '====================================================';
+report_lines{end+1} = ' OBSTACLE ENCOUNTER LOG';
+report_lines{end+1} = '====================================================';
+if encounter_count == 0
+    report_lines{end+1} = '  No obstacle encounters recorded.';
+else
+    for e = 1:encounter_count
+        obs_id = encounter_log(e,2);
+        if obs_id > (num_rect + num_circ)
+            e_label = sprintf('P%d', obs_id - (num_rect + num_circ));
+        else
+            e_label = sprintf('O%d', obs_id);
+        end
+        report_lines{end+1} = sprintf('  Encounter %d : %s detected at t=%.2fs  (dist=%.3fm)  near WP%d', ...
+                e, e_label, encounter_log(e,1) * dt, encounter_log(e,3), encounter_log(e,4));
+    end
+end
+report_lines{end+1} = '';
+
+report_lines{end+1} = '====================================================';
+report_lines{end+1} = ' DEADLOCK RECOVERY LOG';
+report_lines{end+1} = '====================================================';
+if stall_recovery_count == 0
+    report_lines{end+1} = '  No deadlocks detected, no forced recoveries were needed.';
+else
+    report_lines{end+1} = sprintf('  Recoveries triggered  : %d', stall_recovery_count);
+    for rr = 1:min(stall_recovery_count, 50)
+        report_lines{end+1} = sprintf('  Recovery %d : t=%.2fs at [%.2f, %.2f]', ...
+                rr, stall_recovery_log(rr,1), stall_recovery_log(rr,2), stall_recovery_log(rr,3));
+    end
+    if stall_recovery_count > 50
+        report_lines{end+1} = sprintf('  ... (%d more, log capped at 50 entries)', stall_recovery_count - 50);
+    end
+end
+report_lines{end+1} = '';
+
+report_lines{end+1} = '====================================================';
+report_lines{end+1} = ' SAFETY ASSESSMENT';
+report_lines{end+1} = '====================================================';
+report_lines{end+1} = sprintf('  Min Clearance         : %.3f m', min_clearance);
+report_lines{end+1} = sprintf('  Safety Assessment     : %s', safety_flag);
+report_lines{end+1} = '';
+
+report_lines{end+1} = '====================================================';
+report_lines{end+1} = ' ROUTE FEASIBILITY';
+report_lines{end+1} = '====================================================';
+if reached_goal
+    report_lines{end+1} = '  Feasibility Result    : *** PASS ***';
+    report_lines{end+1} = '  Route is traversable from START to GOAL.';
+    if stall_recovery_count > 0
+        report_lines{end+1} = sprintf('  (%d deadlock(s) were hit en route and recovered from automatically.)', stall_recovery_count);
+    end
+elseif route_blocked
+    report_lines{end+1} = '  Feasibility Result    : *** FAIL (BLOCKED) ***';
+    report_lines{end+1} = sprintf('  Robot hit a deadlock near [%.2f, %.2f] it could not recover from', x, y);
+    report_lines{end+1} = sprintf('  after %d attempts.', stall_retry_count);
+    if stall_is_dynamic
+        report_lines{end+1} = '  The blocking object was moving (confirmed, it shifted during the';
+        report_lines{end+1} = '  episode), so this is most likely unlucky timing with a person';
+        report_lines{end+1} = '  rather than a real gap problem. Re-run, or raise';
+        report_lines{end+1} = '  stall_max_retries_dynamic, before concluding the layout is at fault.';
+    else
+        report_lines{end+1} = '  The blocking object never moved, so this is a real layout problem:';
+        report_lines{end+1} = '  the gap there is narrower than the robot can physically fit';
+        report_lines{end+1} = '  through. Widen it or re-route around it.';
+    end
+else
+    report_lines{end+1} = '  Feasibility Result    : *** FAIL ***';
+    report_lines{end+1} = '  Robot did not reach the goal.';
+end
+report_lines{end+1} = '====================================================';
+
+% --- Plain text file (open, select-all, copy-paste any time) ---
+txt_filename = sprintf('Report_%s.txt', run_tag);
+fid = fopen(txt_filename, 'w');
+for i = 1:numel(report_lines)
+    fprintf(fid, '%s\n', report_lines{i});
+end
+fclose(fid);
+fprintf('Saved report text to %s\n', txt_filename);
+
+% --- Same lines rendered into a figure and saved as PNG ---
+n_lines  = numel(report_lines);
+fig_h_px = 90 + n_lines * 15.5;   % grows with report length; widen manually
+                                  % below (fig3 Position) if anything looks
+                                  % cramped or clipped for a long report
+fig3 = figure('Name', 'Console Report', 'NumberTitle', 'off', 'Color', 'w');
+set(fig3, 'Position', [150 80 640 fig_h_px]);
+axes('Position', [0 0 1 1], 'Visible', 'off');
+xlim([0 1]); ylim([0 1]);
+hold on;
+
+header_frac = 55 / fig_h_px;
+rectangle('Position', [0, 1-header_frac, 1, header_frac], ...
+          'FaceColor', [0.106 0.165 0.302], 'EdgeColor', 'none');
+text(0.025, 1 - header_frac/2, 'ROUTE INSPECTION REPORT', 'Color', 'w', ...
+     'FontWeight', 'bold', 'FontSize', 12, 'FontName', 'Courier New', ...
+     'Units', 'normalized', 'VerticalAlignment', 'middle');
+
+body_str = strjoin(report_lines, sprintf('\n'));
+text(0.025, 1 - header_frac - 0.01, body_str, 'FontName', 'Courier New', ...
+     'FontSize', 8.5, 'VerticalAlignment', 'top', 'Interpreter', 'none', ...
+     'Units', 'normalized');
+
+png_filename = sprintf('Report_%s.png', run_tag);
+saveas(fig3, png_filename);
+fprintf('Saved report image to %s\n', png_filename);
